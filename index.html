@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.gstatic.com https://data912.com https://dolarapi.com https://api.argentinadatos.com https://*.googleapis.com; base-uri 'none'; form-action 'self'">
+<title>Mis Fondos</title>
+<meta name="description" content="Jubilación y ahorro, separados y al día.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10151c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mis Fondos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" type="image/png" href="icono-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" hidden>
+  <header id="barra"></header>
+  <main id="vista"></main>
+  <nav id="nav" aria-label="Secciones">
+    <a href="#/" data-v="inicio">Inicio</a>
+    <a href="#/movimientos" data-v="movimientos">Movimientos</a>
+    <a href="#/ajustes" data-v="ajustes">Ajustes</a>
+  </nav>
+</div>
+<div id="puerta"><p class="cargando">Abriendo…</p></div>
+<dialog id="hoja"></dialog>
+<dialog id="aviso"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
