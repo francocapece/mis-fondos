@@ -2,6 +2,7 @@ import { FONDOS, CLASES, TIPOS, calcular, ordenar, importe, interesCaucion, suma
 import * as mk from './market.js';
 import { store, enNube, mensajeError } from './store.js';
 import { hayPin, crearPin, probarPin, borrarPin } from './pin.js';
+import { VERSION } from './version.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,7 +88,7 @@ function pieMercado() {
   const m = mk.estado();
   const cuando = m.actualizado ? new Date(m.actualizado).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nunca';
   const sync = { local: 'Modo prueba: guardado solo en este dispositivo', ok: 'Sincronizado', pendiente: 'Sincronizando…', sinconexion: 'Sin conexión: se sincroniza al volver' }[S.sync] || '';
-  return `<p class="pie">Dólar MEP ${enPesos(m.mep, 2)} · Precios: ${cuando}${mk.mercadoAbierto() ? '' : ' (mercado cerrado)'}<br>${sync}${m.error ? ' · Falló la última actualización de precios' : ''}<br><button class="link" data-a="precios">Actualizar precios</button></p>`;
+  return `<p class="pie">Dólar MEP ${enPesos(m.mep, 2)} · Precios: ${cuando}${mk.mercadoAbierto() ? '' : ' (mercado cerrado)'}<br>${sync}${m.error ? ' · Falló la última actualización de precios' : ''}</p><button class="btn ancho" data-a="actualizar">Actualizar</button>`;
 }
 
 function notas() {
@@ -111,7 +112,7 @@ function vInicio() {
   const j = estadoDe('jub', S.movs, c), a = estadoDe('aho', S.movs, c), t = estadoDe('total', S.movs, c);
   t.parte = t.valor.ars > 0 ? Math.max(0, Math.min(100, (j.valor.ars / t.valor.ars) * 100)) : 0;
   const inicioVacio = !S.movs.length ? `<div class="bloque"><h2>Primeros pasos</h2><ol class="pasos">
-    <li>Cargá lo que ya tenés en Jubilación: una "Tenencia inicial" por cada compra pasada, con su fecha y precio.</li>
+    <li>Cargá lo que ya tenés en Jubilación: una "Tenencia inicial" por cada activo, con la cantidad total y el precio promedio (PPC) que muestra tu broker.</li>
     <li>Si tenés pesos sin invertir en el broker, registralos como "Depósito".</li>
     <li>De ahora en más: cada depósito, y después cada orden que se ejecute.</li></ol>
     <button class="btn fuerte ancho" data-a="nuevo" data-t="inicial">Cargar tenencia inicial</button></div>` : '';
@@ -132,11 +133,16 @@ function vFondo(f) {
     const d = e.spy.dif[S.mon], max = Math.max(e.valor.ars, e.spy.valor.ars, 1);
     const quien = f === 'total' ? 'Tus fondos' : nombreFondo(f);
     const empate = Math.abs(d) < (S.mon === 'usd' ? 0.01 : 1);
+    const ini = S.movs.filter((m) => m.tipo === 'inicial' && FS[f].includes(m.fondo));
+    const dias = [...new Set(ini.filter((m) => m.medir).map((m) => m.medir.fecha))];
+    const sinMedir = ini.filter((m) => !m.medir).length;
     h += `<div class="bloque"><h2>Contra el S&amp;P 500</h2>
       <p>${S.oculto ? 'Mostrá los montos para ver la comparación.' : empate ? 'Va igual que el S&amp;P 500.' : d > 0 ? `Va <b class="sube">${plata(e.spy.dif)} arriba</b>: tu asesor está superando al S&amp;P 500.` : `Va <b class="baja">${plata({ ars: -e.spy.dif.ars, usd: -e.spy.dif.usd })} abajo</b>: tu asesor no está superando al S&amp;P 500.`}</p>
-      <div class="versus"><div><span>${quien}</span><span class="barra"><i class="${f}" style="width:${S.oculto ? 0 : Math.max(0, (e.valor.ars / max) * 100)}%"></i></span><em>${plata(e.valor)} · ${pct(e.pct[S.mon])}</em></div>
+      <div class="versus"><div><span>${quien}</span><span class="barra"><i class="${f}" style="width:${S.oculto ? 0 : Math.max(0, (e.valor.ars / max) * 100)}%"></i></span><em>${plata(e.valor)} · ${pct(e.spy.pctFondo[S.mon])}</em></div>
       <div><span>S&amp;P 500</span><span class="barra"><i style="width:${S.oculto ? 0 : (e.spy.valor.ars / max) * 100}%"></i></span><em>${plata(e.spy.valor)} · ${pct(e.spy.pct[S.mon])}</em></div></div>
-      <p class="chico tenue">Es lo que tendrías si cada depósito hubiera ido, ese mismo día, al cedear SPY. No suma los dividendos ni las comisiones de SPY.</p></div>`;
+      <p class="chico tenue">Es lo que tendrías si cada depósito hubiera ido, ese mismo día, al cedear SPY. No suma los dividendos ni las comisiones de SPY.</p>
+      ${dias.length ? `<p class="chico tenue" style="margin-top:8px">Tus tenencias iniciales se miden desde ${dias.length === 1 ? `el ${fechaTxt(dias[0])}` : 'el día que elegiste para cada una'}, con lo que valían ese momento. Por eso estos porcentajes no coinciden con tu ganancia total.</p>` : ''}
+      ${sinMedir ? `<button class="btn ancho" style="margin-top:12px" data-a="medir" data-f="${f}">Medir ${sinMedir === 1 ? 'la tenencia inicial' : `las ${sinMedir} tenencias iniciales`} desde hoy</button>` : ''}</div>`;
   }
 
   h += `<div class="bloque"><h2>Qué tenés</h2>`;
@@ -194,6 +200,7 @@ function vAjustes() {
     <div class="acciones" style="margin:0;grid-template-columns:1fr 1fr"><button class="btn" data-a="exportar">Guardar copia</button><button class="btn" data-a="importar">Restaurar</button></div><input type="file" id="archivo" accept=".json,application/json" hidden></div>
     <div class="bloque"><h2>Seguridad</h2><p class="chico tenue" style="margin-bottom:12px">Cuenta: ${esc(S.usuario?.email)}</p>
     <div style="display:grid;gap:10px"><button class="btn" data-a="cambiar-pin">Cambiar PIN</button><button class="btn" data-a="bloquear">Bloquear ahora</button>${enNube ? '<button class="btn peligro" data-a="salir">Cerrar sesión</button>' : ''}</div></div>
+    <div class="bloque"><h2>Versión de la app</h2><p class="chico tenue" style="margin-bottom:12px">Tenés la versión ${VERSION}.</p><button class="btn ancho" data-a="actualizar">Actualizar</button></div>
     <p class="pie">Precios de data912, dólar de AL30 y argentinadatos. Son orientativos y pueden diferir de los de tu broker.</p>`;
 }
 
@@ -218,8 +225,16 @@ const seg = (name, ops, val, label) => `<div class="campo"><span class="lab">${l
 const inp = (name, label, val = '', extra = '') => `<div class="campo"><label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" value="${esc(val)}" autocomplete="off" ${extra}></div>`;
 const DEC = 'inputmode="decimal"';
 
+/** Punto de partida para comparar una tenencia inicial con el S&P 500 desde hoy. */
+function medirHoy(x) {
+  const c = ctx();
+  if (!c.spy || !c.mep) return null;
+  const px = c.precio(x.ticker, x.clase);
+  return { fecha: c.hoy, precio: px ? px.ars : x.precio * (x.moneda === 'USD' ? c.mep : 1), spy: c.spy, mep: c.mep };
+}
+
 function abrirForm(tipo, { mov = null, fondo = '' } = {}) {
-  const m = mov || { tipo, fondo: FONDOS[fondo] ? fondo : '', fecha: mk.hoyAR(), moneda: 'ARS', clase: 'cedear' };
+  const m = mov || { tipo, fondo: FONDOS[fondo] ? fondo : '', fecha: tipo === 'inicial' ? '' : mk.hoyAR(), moneda: 'ARS', clase: 'cedear' };
   const orden = tipo === 'compra' || tipo === 'venta';
   const titulos = orden || tipo === 'inicial';
   const v = (x) => (x === undefined || x === null ? '' : num(x, 8));
@@ -234,16 +249,17 @@ function abrirForm(tipo, { mov = null, fondo = '' } = {}) {
       ${inp('ticker', 'Código', m.ticker, 'placeholder="Ej: MELI" autocapitalize="characters" autocorrect="off" spellcheck="false"')}<div class="sug" id="sug"></div>
       ${inp('nombre', 'Detalle', m.nombre, 'placeholder="Ej: Cedear Mercadolibre"')}`;
   } else if (tipo === 'dividendo' || tipo === 'split') c += selTk;
-  const fecha = inp('fecha', 'Fecha', m.fecha, `type="date" max="${mk.hoyAR()}"`);
+  const fecha = inp('fecha', tipo === 'inicial' ? 'Fecha aproximada' : 'Fecha', m.fecha, `type="date" max="${mk.hoyAR()}"`);
   c += tipo === 'split' ? fecha : `<div class="dos">${fecha}<div class="campo"><label for="f-moneda">Moneda</label><select id="f-moneda" name="moneda"><option value="ARS">Pesos</option><option value="USD" ${m.moneda === 'USD' ? 'selected' : ''}>Dólares</option></select></div></div>`;
-  if (titulos) c += `<div class="dos">${inp('cantidad', 'Cantidad', v(m.cantidad), DEC)}${inp('precio', tipo === 'inicial' ? 'Precio de compra' : 'Precio operado', v(m.precio), DEC)}</div>`;
+  if (titulos) c += `<div class="dos">${inp('cantidad', 'Cantidad', v(m.cantidad), DEC)}${inp('precio', tipo === 'inicial' ? 'Precio promedio (PPC)' : 'Precio operado', v(m.precio), DEC)}</div>`;
   else if (tipo === 'split') c += inp('factor', 'Por cada título que tenías, ahora tenés', v(m.factor), `${DEC} placeholder="Ej: 3"`);
   else c += inp('monto', tipo === 'caucion' ? 'Capital' : 'Monto', v(m.monto), DEC);
   if (tipo === 'caucion') c += `<div class="dos">${inp('tna', 'Tasa anual (TNA %)', v(m.tna), DEC)}${inp('dias', 'Plazo en días', v(m.dias), 'inputmode="numeric"')}</div>`;
   if (orden || tipo === 'caucion') c += inp('comision', 'Comisión (estimada, podés corregirla)', v(m.comision), DEC);
+  if (tipo === 'inicial') c += `<label class="tilde"><input type="checkbox" name="medir" ${!mov || mov.medir ? 'checked' : ''}><span><b>Comparar con el S&amp;P 500 desde ${mov?.medir ? `el ${fechaTxt(mov.medir.fecha)}` : 'hoy'}</b><small>Parte de lo que vale ${mov?.medir ? 'ese' : 'este'} día. Destildalo solo si sabés la fecha exacta de compra.</small></span></label>`;
   if (tipo !== 'split') c += inp('nota', 'Nota (opcional)', m.nota, 'maxlength="120"');
   $('#hoja').innerHTML = `<div class="cab"><h2>${mov ? 'Editar' : orden ? 'Cargar orden' : TIPOS[tipo]}</h2><button class="redondo" data-a="cerrar">Cerrar</button></div>
-    <form class="form" id="form" novalidate>${!orden && DESC[tipo] ? `<p class="tenue">${DESC[tipo]}${tipo === 'inicial' ? ' Cargá cada compra con su fecha real, así la comparación con el S&amp;P 500 es correcta.' : ''}</p>` : ''}${c}
+    <form class="form" id="form" novalidate>${!orden && DESC[tipo] ? `<p class="tenue">${DESC[tipo]}${tipo === 'inicial' ? ' Una por activo: la cantidad total que tenés hoy y el PPC de tu broker.' : ''}</p>` : ''}${c}
     <div class="resumen" id="res" hidden></div><p class="error" id="err" role="alert"></p>
     <button class="btn fuerte ancho">${mov ? 'Guardar cambios' : 'Guardar'}</button>
     ${mov ? '<button type="button" class="btn peligro ancho" data-a="borrar">Eliminar movimiento</button>' : ''}</form>`;
@@ -260,6 +276,11 @@ function abrirForm(tipo, { mov = null, fondo = '' } = {}) {
     if (f.elements.monto) x.monto = leerNumero(g('monto'));
     if (tipo === 'caucion') { x.tna = leerNumero(g('tna')); x.dias = Math.round(leerNumero(g('dias'))); }
     if (f.elements.comision) x.comision = g('comision').trim() ? leerNumero(g('comision')) : 0;
+    if (tipo === 'inicial') {
+      delete x.medir;
+      // Al editar se conserva el punto de partida original, salvo que cambie el activo.
+      if (f.elements.medir.checked) x.medir = mov?.medir && mov.ticker === x.ticker && mov.clase === x.clase ? mov.medir : medirHoy(x);
+    }
     return x;
   };
   const refrescar = () => {
@@ -322,9 +343,11 @@ function abrirForm(tipo, { mov = null, fondo = '' } = {}) {
     const pos = (n) => Number.isFinite(n) && n > 0;
     const err = tipo !== 'split' && !FONDOS[x.fondo] ? 'Elegí el fondo: Jubilación o Ahorro.'
       : titulos && !/^[A-Z0-9.]{1,15}$/.test(x.ticker) ? 'Escribí el código del título, por ejemplo MELI.'
+      : !x.fecha ? (tipo === 'inicial' ? 'Falta la fecha. Si no la sabés, poné una aproximada.' : 'Falta la fecha.')
       : !/^\d{4}-\d\d-\d\d$/.test(x.fecha) || x.fecha > mk.hoyAR() ? 'Revisá la fecha: no puede ser futura.'
       : titulos && !pos(x.cantidad) ? 'Falta la cantidad.'
       : titulos && !pos(x.precio) ? 'Falta el precio.'
+      : x.medir === null ? 'Todavía no tengo los precios de hoy. Esperá unos segundos y volvé a guardar.'
       : 'monto' in x && !pos(x.monto) ? 'Falta el monto.'
       : tipo === 'caucion' && (!pos(x.tna) || !pos(x.dias)) ? 'Faltan la tasa o el plazo.'
       : tipo === 'split' && !pos(x.factor) ? 'Falta cuántos títulos tenés ahora por cada uno.'
@@ -365,7 +388,8 @@ async function revisarSplits() {
   const res = [];
   const ign = S.ajustes.splitsOk || [];
   for (const p of estadoDe('total').posiciones) {
-    const desde = S.movs.filter((m) => m.ticker === p.ticker && m.clase).map((m) => m.fecha).sort()[0];
+    // Con el PPC se carga la cantidad de ese día, que ya incluye los cambios de ratio anteriores.
+    const desde = S.movs.filter((m) => m.ticker === p.ticker && m.clase).map((m) => m.medir?.fecha || m.fecha).sort()[0];
     let l = [];
     try { l = await mk.splitsDe(p.ticker, p.clase); } catch { /* sin historial de este título */ }
     for (const s of l) {
@@ -385,8 +409,23 @@ const ACC = {
   nuevo: (d) => abrirForm(d.t, { fondo: d.f }),
   editar: (d) => { const m = S.movs.find((x) => x.id === d.id); if (m) abrirForm(m.tipo, { mov: m }); },
   precio: (d) => abrirPrecio(d.t, d.c),
+  medir: async (d) => {
+    const l = S.movs.filter((m) => m.tipo === 'inicial' && !m.medir && FS[d.f].includes(m.fondo));
+    if (!ctx().spy) { toast('Todavía no tengo los precios de hoy'); return; }
+    if (!await confirmar('¿Medir desde hoy?', 'La comparación con el S&P 500 va a partir de lo que valen hoy tus tenencias iniciales. Tu ganancia total no cambia.', 'Medir desde hoy')) return;
+    l.forEach((m) => store.guardar({ ...m, medir: medirHoy(m) }));
+    toast('Listo: se mide desde hoy');
+  },
   cerrar: () => $('#hoja').close(),
   precios: async () => { toast('Actualizando precios…'); toast(await refrescarPrecios() ? 'Precios actualizados' : 'No pude actualizar todos los precios'); },
+  // Si hay una versión publicada distinta, recarga la app; si no, trae los precios.
+  actualizar: async () => {
+    toast('Actualizando…');
+    let publicada;
+    try { publicada = /VERSION = '([^']+)'/.exec(await (await fetch('version.js', { cache: 'no-store' })).text())?.[1]; } catch { /* sin conexión */ }
+    if (publicada && publicada !== VERSION) { toast('Hay una versión nueva. Abriéndola…'); setTimeout(() => location.reload(), 1000); return; }
+    toast(await refrescarPrecios() ? 'Todo al día: app y precios' : 'No pude actualizar. Revisá tu conexión y probá de nuevo.');
+  },
   'split-si': (d) => { const s = S.splits[d.i]; S.splits = []; store.guardar({ id: crypto.randomUUID(), creado: Date.now(), tipo: 'split', fondo: 'ambos', ticker: s.ticker, fecha: s.fecha, factor: s.factor }); toast('Cantidad ajustada'); revisarSplits(); },
   'split-no': (d) => { const s = S.splits[d.i]; S.splits = []; S.ajustes = { ...S.ajustes, splitsOk: [...(S.ajustes.splitsOk || []), `${s.ticker}|${s.fecha}`] }; store.guardarAjustes(S.ajustes); revisarSplits(); },
   exportar: () => {

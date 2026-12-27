@@ -120,7 +120,10 @@ export function calcular(movs, fondos, ctx) {
     dividendos: { ars: 0, usd: 0 },
     realizado: { ars: 0, usd: 0 },
     cauciones: [],
+    // Comparación con el S&P 500: cuotas de SPY y plata puesta en juego desde que se mide.
     spyU: 0,
+    base: { ars: 0, usd: 0 },
+    baseBruta: { ars: 0, usd: 0 },
     faltantes: [],
   };
   const conv = (monto, moneda, fecha) => {
@@ -129,11 +132,20 @@ export function calcular(movs, fondos, ctx) {
   };
   const sumar = (dest, x, signo = 1) => { dest.ars += signo * x.ars; dest.usd += signo * x.usd; };
   const spyEn = (fecha) => (fecha >= ctx.hoy ? ctx.spy : ctx.spyEn(fecha));
-  const aportar = (x, fecha, signo) => {
+  // `medida`: valor y precio de SPY del día en que empieza la comparación, si no es la fecha del aporte.
+  const aportar = (x, fecha, signo, medida) => {
     sumar(e.aportado, x, signo);
     sumar(signo > 0 ? e.aportes : e.retiros, x);
-    const p = spyEn(fecha);
-    if (p) e.spyU = Math.max(0, e.spyU + (signo * x.ars) / p);
+    const b = medida ? medida.valor : x;
+    sumar(e.base, b, signo);
+    if (signo > 0) sumar(e.baseBruta, b);
+    const p = medida ? medida.spy : spyEn(fecha);
+    if (p) e.spyU = Math.max(0, e.spyU + (signo * b.ars) / p);
+  };
+  const medidaDe = (m) => {
+    if (!m.medir) return undefined;
+    const ars = (m.cantidad * m.medir.precio) / (CLASES[m.clase]?.div || 1);
+    return { valor: { ars, usd: ars / m.medir.mep }, spy: m.medir.spy / (ctx.spyFactor?.(m.medir.fecha) || 1) };
   };
   // Compras y ventas de la última rueda, para calcular la variación diaria.
   let netoSesion = 0;
@@ -186,9 +198,10 @@ export function calcular(movs, fondos, ctx) {
       if (m.nombre) p.nombre = m.nombre;
       sumar(p.costo, costo);
       e.pos.set(m.ticker, p);
-      if (m.tipo === 'inicial') aportar(costo, m.fecha, 1);
+      if (m.tipo === 'inicial') aportar(costo, m.fecha, 1, medidaDe(m));
       else e.cash[mon] -= bruto + com;
-      if (enSesion) netoSesion += conv(bruto, mon, m.fecha).ars;
+      // Una tenencia inicial ya estaba en cartera, aunque se cargue con fecha de hoy.
+      if (enSesion && m.tipo === 'compra') netoSesion += conv(bruto, mon, m.fecha).ars;
       else qPrevia.set(m.ticker, (qPrevia.get(m.ticker) || 0) + m.cantidad);
     } else if (m.tipo === 'venta') {
       const bruto = importe(m);
@@ -256,14 +269,18 @@ export function calcular(movs, fondos, ctx) {
   };
 
   let spy = null;
-  if (ctx.spy && e.aportes.ars > 0) {
-    const v = e.spyU * ctx.spy;
-    const g = { ars: v - e.aportado.ars, usd: v / ctx.mep - e.aportado.usd };
-    const sp = { ars: (g.ars / e.aportes.ars) * 100, usd: (g.usd / e.aportes.usd) * 100 };
+  if (ctx.spy && e.baseBruta.ars > 0) {
+    const v = { ars: e.spyU * ctx.spy, usd: (e.spyU * ctx.spy) / ctx.mep };
+    // Rendimiento sobre la misma base para los dos, así se pueden comparar.
+    const rinde = (x) => ({
+      ars: ((x.ars - e.base.ars) / e.baseBruta.ars) * 100,
+      usd: ((x.usd - e.base.usd) / e.baseBruta.usd) * 100,
+    });
+    const sp = rinde(v), fo = rinde(valor);
     spy = {
-      valor: { ars: v, usd: v / ctx.mep }, pct: sp,
-      dif: { ars: valor.ars - v, usd: (valor.ars - v) / ctx.mep },
-      puntos: { ars: pct.ars - sp.ars, usd: pct.usd - sp.usd },
+      valor: v, pct: sp, pctFondo: fo,
+      dif: { ars: valor.ars - v.ars, usd: valor.usd - v.usd },
+      puntos: { ars: fo.ars - sp.ars, usd: fo.usd - sp.usd },
     };
   }
 

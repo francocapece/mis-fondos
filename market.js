@@ -156,7 +156,7 @@ export function contexto(manuales = {}) {
     mepEn: (f) => valorEn(m.mepSerie, f) || m.mep,
     spy: spyLive ? spyLive[0] : null,
     spyEn: (f) => valorEn(m.spySerie, f),
-    spyDesde: m.spySerie[0]?.fecha,
+    spyFactor: (f) => m.spySplits.reduce((x, s) => (s.fecha > f ? x * s.factor : x), 1),
     precio: (t, c) => (manuales[t] ? { ars: manuales[t].precio, pct: 0, origen: 'manual' } : cotizacion(t, c)),
   };
 }

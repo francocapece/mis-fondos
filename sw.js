@@ -1,6 +1,6 @@
 // Permite abrir la app sin conexión. Con conexión siempre trae la versión más nueva.
-const CACHE = 'misfondos-v1';
-const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'engine.js', 'market.js', 'store.js', 'pin.js', 'config.js',
+const CACHE = 'misfondos-v2';
+const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'engine.js', 'market.js', 'store.js', 'pin.js', 'config.js', 'version.js',
   'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png'];
 
 self.addEventListener('install', (e) => {
